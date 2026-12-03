@@ -14,27 +14,21 @@ namespace SnakeWPF.Pages
         {
             InitializeComponent();
             name.Content = MainWindow.mainWindow.ViewModelUserSettings.Name;
-            top.Content = MainWindow.mainWindow.ViewModelGames.Top;
-            int myId = MainWindow.mainWindow.ViewModelGames.IdSnake;
-            var mySnake = MainWindow.mainWindow.ViewModelGames.SnakesPlayers
-                .FirstOrDefault(s => s.IdSnake == myId);
 
-            if (mySnake != null)
+            if (MainWindow.mainWindow.ViewModelGames != null)
             {
-                glasses.Content = $"{mySnake.Points.Count - 3} glasses";
+                top.Content = MainWindow.mainWindow.ViewModelGames.Top;
+                int myId = MainWindow.mainWindow.ViewModelGames.IdSnake;
+                var mySnake = MainWindow.mainWindow.ViewModelGames.SnakesPlayers
+                    .FirstOrDefault(s => s.IdSnake == myId);
+                glasses.Content = mySnake != null ? $"{mySnake.Points.Count - 3} glasses" : "0 glasses";
             }
-            else
-            {
-                glasses.Content = "0 glasses";
-            }
-
-            MainWindow.mainWindow.receivingUdpClient.Close();
-            MainWindow.mainWindow.tRec.Abort();
-            MainWindow.mainWindow.ViewModelGames = null;
         }
 
         private void OpenHome(object sender, RoutedEventArgs e)
         {
+            MainWindow.mainWindow.StopReceiver();
+            MainWindow.mainWindow._gameOpened = false;
             MainWindow.mainWindow.OpenPage(MainWindow.mainWindow.Home);
         }
     }

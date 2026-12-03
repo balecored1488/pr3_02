@@ -1,5 +1,5 @@
 ﻿using Common;
-using Newtonsoft.Json; 
+using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -7,18 +7,11 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
+using System.Windows.Threading;
 
 namespace SnakeWPF
 {
@@ -32,8 +25,11 @@ namespace SnakeWPF
         public ViewModelGames ViewModelGames = null;
         public static IPAddress remoteIPAddress = IPAddress.Parse("127.0.0.1");
         public static int remotePort = 5001;
-        public Thread tRec;
+
         public UdpClient receivingUdpClient;
+        private DispatcherTimer _receiveTimer;
+        public bool _gameOpened = false;
+
         public Pages.Home Home = new Pages.Home();
         public Pages.Game Game = new Pages.Game();
 
@@ -46,8 +42,72 @@ namespace SnakeWPF
 
         public void StartReceiver()
         {
-            tRec = new Thread(new ThreadStart(Receiver));
-            tRec.Start();
+            StopReceiver();
+
+            try
+            {
+                receivingUdpClient = new UdpClient(int.Parse(ViewModelUserSettings.Port));
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Не удалось занять порт: " + ex.Message);
+                return;
+            }
+
+            _receiveTimer = new DispatcherTimer();
+            _receiveTimer.Interval = TimeSpan.FromMilliseconds(15);
+            _receiveTimer.Tick += Timer_Tick;
+            _receiveTimer.Start();
+        }
+
+        public void StopReceiver()
+        {
+            if (_receiveTimer != null)
+            {
+                _receiveTimer.Stop();
+                _receiveTimer = null;
+            }
+
+            try { receivingUdpClient?.Close(); } catch { }
+            receivingUdpClient = null;
+        }
+
+        private void Timer_Tick(object sender, EventArgs e)
+        {
+            if (receivingUdpClient == null) return;
+
+            try
+            {
+                while (receivingUdpClient.Available > 0)
+                {
+                    IPEndPoint remoteEP = null;
+                    byte[] bytes = receivingUdpClient.Receive(ref remoteEP);
+                    string returnData = Encoding.UTF8.GetString(bytes);
+
+                    ViewModelGames = JsonConvert.DeserializeObject<ViewModelGames>(returnData);
+                    if (ViewModelGames == null) continue;
+
+                    if (ViewModelGames.SnakesPlayers.Any(s => s.GameOver))
+                    {
+                        if (!(frame.Content is Pages.EndGame))
+                            frame.Navigate(new Pages.EndGame());
+                    }
+                    else
+                    {
+                        if (!(frame.Content is Pages.Game))
+                            frame.Navigate(Game);
+
+                        Game.CreateUI();
+                    }
+                }
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Ошибка в таймере: " + ex.Message);
+            }
         }
 
         public void OpenPage(Page PageOpen)
@@ -67,6 +127,7 @@ namespace SnakeWPF
             };
             frame.BeginAnimation(OpacityProperty, startAnimation);
         }
+
         public static void Send(string datagram)
         {
             UdpClient sender = new UdpClient();
@@ -84,41 +145,6 @@ namespace SnakeWPF
             finally
             {
                 sender.Close();
-            }
-        }
-
-        public void Receiver()
-        {
-            receivingUdpClient = new UdpClient(int.Parse(ViewModelUserSettings.Port));
-            IPEndPoint RemoteIpEndPoint = null;
-
-            try
-            {
-                while (true)
-                {
-                    byte[] receiveBytes = receivingUdpClient.Receive(ref RemoteIpEndPoint);
-                    string returnData = Encoding.UTF8.GetString(receiveBytes);
-
-                    if (ViewModelGames == null)
-                    {
-                        Dispatcher.Invoke(() => { OpenPage(Game); });
-                    }
-
-                    ViewModelGames = JsonConvert.DeserializeObject<ViewModelGames>(returnData.ToString());
-
-                    if (ViewModelGames.SnakesPlayers.Any(s => s.GameOver))
-                    {
-                        Dispatcher.Invoke(() => { OpenPage(new Pages.EndGame()); });
-                    }
-                    else
-                    {
-                        Game.CreateUI();
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine("Возникло исключение: " + ex.ToString() + "\n  " + ex.Message);
             }
         }
 
@@ -141,8 +167,7 @@ namespace SnakeWPF
 
         private void QuitApplication(object sender, System.ComponentModel.CancelEventArgs e)
         {
-            receivingUdpClient.Close();
-            tRec.Abort();
+            StopReceiver();
         }
     }
 }

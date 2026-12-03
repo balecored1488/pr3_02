@@ -91,7 +91,7 @@ namespace SnakeWPF.Pages
                     }
                 }
                 ImageBrush myBrush = new ImageBrush();
-                myBrush.ImageSource = new BitmapImage(new Uri($"pack://application:,,,/Image/Apple.png"));
+                myBrush.ImageSource = new BitmapImage(new Uri($"pack://application:,,,/Image/apple-no.png"));
                 Ellipse points = new Ellipse()
                 {
                     Width = 40,
